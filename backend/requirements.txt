@@ -1,0 +1,24 @@
+# ── Web framework ─────────────────────────────────────────────────────────────
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+
+# ── Database ──────────────────────────────────────────────────────────────────
+sqlalchemy==2.0.40
+psycopg2-binary==2.9.10        # PostgreSQL driver (production)
+alembic==1.15.2                 # Schema migrations
+
+# ── Settings / config ─────────────────────────────────────────────────────────
+pydantic==2.11.1
+pydantic-settings==2.8.1
+pydantic[email]==2.11.1         # EmailStr validator in auth schemas
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+argon2-cffi==23.1.0             # Argon2id password hashing
+python-jose[cryptography]==3.3.0  # JWT encode/decode
+
+# ── External APIs ─────────────────────────────────────────────────────────────
+requests==2.32.3                # Canvas API HTTP client
+cohere==5.15.0                  # Cohere summarization (ClientV2)
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-multipart==0.0.20        # Required for FastAPI form/file parsing

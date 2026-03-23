@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@theme {
+  --color-brand-50:  #f0f4ff;
+  --color-brand-100: #e0e9ff;
+  --color-brand-400: #7b96f9;
+  --color-brand-500: #4f6ef7;
+  --color-brand-600: #3b5bdb;
+  --color-brand-700: #2f4ac7;
+  --color-brand-900: #1a2e8f;
+
+  --font-family-sans: "Inter", system-ui, sans-serif;
+  --font-family-mono: "JetBrains Mono", "Fira Code", monospace;
+}
+
+body {
+  background-color: #080d1a;
+  color: #e8eaf6;
+  font-family: "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card-glow {
+  background: linear-gradient(135deg, rgba(79,110,247,0.05) 0%, rgba(15,20,40,0.8) 100%);
+  border: 1px solid rgba(79,110,247,0.15);
+  backdrop-filter: blur(12px);
+}
+
+.json-key     { color: #7dd3fc; }
+.json-string  { color: #86efac; }
+.json-number  { color: #fbbf24; }
+.json-boolean { color: #c084fc; }
+.json-null    { color: #f87171; }
+
+::-webkit-scrollbar       { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(79,110,247,0.3); border-radius: 3px; }
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+.pulse-dot { animation: pulse-dot 1.5s ease-in-out infinite; }

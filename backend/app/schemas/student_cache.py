@@ -16,7 +16,8 @@ class StudentCacheCreate(BaseModel):
     student_name: str             = Field(..., description="Full student name")
     sis_user_id:  str | None      = Field(None, description="University student ID")
     canvas_data:  dict[str, Any]  = Field(..., description="Structured Canvas JSON")
-    summary:      str             = Field(..., description="Pre-generated Cohere summary")
+    summary:      str | None      = Field(None, description="Pre-generated Cohere summary")
+    concise_summary: str | None   = Field(None, description="Short smartwatch summary")
 
 
 class StudentCacheUpdate(BaseModel):
@@ -28,6 +29,7 @@ class StudentCacheUpdate(BaseModel):
     sis_user_id:  str | None            = None
     canvas_data:  dict[str, Any] | None = None   
     summary:      str | None            = None
+    concise_summary: str | None         = None
 
 
 # ── Response Schemas (what the API returns) ───────────────────────────────────
@@ -46,6 +48,7 @@ class StudentCacheResponse(BaseModel):
     sis_user_id:          str | None
     canvas_data_hash:     str | None
     summary:              str | None
+    concise_summary:      str | None
     canvas_refreshed_at:  datetime | None
     summary_generated_at: datetime | None
     created_at:           datetime
@@ -86,6 +89,7 @@ class StudentSummaryResponse(BaseModel):
     student_name:         str
     sis_user_id:          str | None
     summary:              str | None
+    concise_summary:      str | None
     summary_generated_at: datetime | None
     canvas_refreshed_at:  datetime | None
     source:               str   

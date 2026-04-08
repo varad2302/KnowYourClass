@@ -13,6 +13,7 @@ import PatchPanel            from "./components/panels/PatchPanel";
 import DeletePanel           from "./components/panels/DeletePanel";
 import BulkPopulatePanel     from "./components/panels/BulkPopulatePanel";
 import ProfilePage           from "./components/panels/ProfilePage";
+import DocumentManager       from "./components/panels/DocumentManager";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -64,6 +65,7 @@ export default function App() {
     patch:    <PatchPanel    courseId={selectedCourseId} userId={selectedUserId} />,
     delete:   <DeletePanel   courseId={selectedCourseId} userId={selectedUserId} />,
     bulk:     <BulkPopulatePanel courseId={selectedCourseId} />,
+    documents:<DocumentManager />,
   };
 
   return (

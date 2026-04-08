@@ -73,6 +73,7 @@ def upsert_student(
         existing.canvas_data         = data.canvas_data
         existing.canvas_data_hash    = new_hash
         existing.summary             = data.summary
+        existing.concise_summary     = data.concise_summary
         existing.canvas_refreshed_at = now
         existing.summary_generated_at = now
         existing.updated_at          = now
@@ -89,6 +90,7 @@ def upsert_student(
         canvas_data          = data.canvas_data,
         canvas_data_hash     = new_hash,
         summary              = data.summary,
+        concise_summary      = data.concise_summary,
         canvas_refreshed_at  = now,
         summary_generated_at = now,
     )
@@ -114,6 +116,8 @@ def patch_student(
     if data.summary is not None:
         record.summary             = data.summary
         record.summary_generated_at = now
+    if data.concise_summary is not None:
+        record.concise_summary     = data.concise_summary
     record.updated_at = now
     db.commit()
     db.refresh(record)

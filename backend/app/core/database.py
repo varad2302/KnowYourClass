@@ -59,4 +59,5 @@ def create_tables():
     """Create all tables defined in ORM models. Called once at startup."""
     from app.models import student_cache   # noqa: F401 — ensures model is registered
     from app.models import user 
+    from app.models import document
     Base.metadata.create_all(bind=engine)

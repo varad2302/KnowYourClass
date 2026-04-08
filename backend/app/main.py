@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import create_tables
-from app.routers import health, students, canvas, bulk, auth
+from app.routers import health, students, canvas, bulk, auth, documents
 from app.services.auth import get_current_user
 
 @asynccontextmanager
@@ -46,3 +46,4 @@ _auth = [Depends(get_current_user)]
 app.include_router(students.router, dependencies=_auth)
 app.include_router(canvas.router,   dependencies=_auth)
 app.include_router(bulk.router,     dependencies=_auth)
+app.include_router(documents.router, dependencies=_auth)

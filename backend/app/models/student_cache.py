@@ -41,6 +41,7 @@ class StudentCache(Base):
     canvas_data:      Mapped[dict|None] = mapped_column(JSON,        nullable=True)
     canvas_data_hash: Mapped[str|None]  = mapped_column(String(64),  nullable=True)
     summary:          Mapped[str|None]  = mapped_column(Text,        nullable=True)
+    concise_summary:  Mapped[str|None]  = mapped_column(Text,        nullable=True)
 
     canvas_refreshed_at:  Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
     summary_generated_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)

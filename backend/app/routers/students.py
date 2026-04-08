@@ -2,6 +2,10 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+from app.core.database import get_db
 from app.crud import student_cache as crud
 from app.models.user import User
 from app.schemas.student_cache import (
@@ -9,7 +13,7 @@ from app.schemas.student_cache import (
     StudentCacheResponse, StudentCacheUpdate, StudentSummaryResponse,
 )
 from app.services import canvas as canvas_svc
-from app.services import cohere_service as cohere_svc
+from app.services import llm_service as llm_svc
 from app.services.auth import get_current_user
 from app.services.hashing import compute_hash
 
@@ -44,6 +48,9 @@ def list_students(
 def get_student_summary(
     name:      str = Query(...),
     course_id: int = Query(...),
+    summary_type: str = Query("detailed"),
+    force_refresh: bool = Query(False),
+    llm_provider: str = Query("cohere"),
     db:        Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -74,19 +81,33 @@ def get_student_summary(
     new_hash = compute_hash(canvas_data)
     cached   = crud.get_student(db, owner_id=current_user.id, course_id=course_id, user_id=user_id)
 
-    if cached and cached.canvas_data_hash == new_hash:
-        crud.patch_student(db, current_user.id, course_id, user_id,
-                           StudentCacheUpdate(canvas_data=canvas_data))
-        return StudentSummaryResponse(
-            user_id=user_id, student_name=cached.student_name,
-            sis_user_id=cached.sis_user_id, summary=cached.summary,
-            summary_generated_at=cached.summary_generated_at,
-            canvas_refreshed_at=datetime.now(timezone.utc), source="cache",
-        )
+    if not force_refresh and cached and cached.canvas_data_hash == new_hash:
+        has_summary = (summary_type == "detailed" and cached.summary) or (summary_type == "concise" and cached.concise_summary)
+        if has_summary:
+            crud.patch_student(db, current_user.id, course_id, user_id,
+                               StudentCacheUpdate(canvas_data=canvas_data))
+            return StudentSummaryResponse(
+                user_id=user_id, student_name=cached.student_name,
+                sis_user_id=cached.sis_user_id, summary=cached.summary,
+                concise_summary=cached.concise_summary,
+                summary_generated_at=cached.summary_generated_at,
+                canvas_refreshed_at=datetime.now(timezone.utc), source="cache",
+            )
 
     try:
-        prompt  = cohere_svc.build_prompt(full_name, course_id, canvas_data)
-        result = cohere_svc.generate_summary(prompt)
+        detailed_text = cached.summary if cached else None
+        concise_text = cached.concise_summary if cached else None
+        
+        result = None
+        if summary_type == "detailed":
+            prompt  = llm_svc.build_prompt(full_name, course_id, canvas_data)
+            result = llm_svc.generate_summary(prompt, provider=llm_provider)
+            detailed_text = result.text
+        elif summary_type == "concise":
+            sw_prompt = llm_svc.build_smartwatch_prompt(full_name, course_id, canvas_data)
+            result = llm_svc.generate_summary(sw_prompt, provider=llm_provider)
+            concise_text = result.text
+            
     except Exception as exc:
         raise HTTPException(502, f"Cohere API error: {exc}")
 
@@ -96,15 +117,17 @@ def get_student_summary(
     crud.upsert_student(db, owner_id=current_user.id, user_id=user_id,
         data=StudentCacheCreate(
             course_id=course_id, student_name=full_name,
-            sis_user_id=user.get("sis_user_id"), canvas_data=canvas_data, summary=result.text,
+            sis_user_id=user.get("sis_user_id"), canvas_data=canvas_data, 
+            summary=detailed_text, concise_summary=concise_text,
         ))
 
     return StudentSummaryResponse(
         user_id=user_id, student_name=full_name, sis_user_id=user.get("sis_user_id"),
-        summary=result.text, summary_generated_at=now, canvas_refreshed_at=now, source=source,
-        cohere_input_tokens  = result.input_tokens,
-        cohere_output_tokens = result.output_tokens,
-        cohere_total_tokens  = result.total_tokens,
+        summary=detailed_text, concise_summary=concise_text, 
+        summary_generated_at=now, canvas_refreshed_at=now, source=source,
+        cohere_input_tokens  = result.input_tokens if result else None,
+        cohere_output_tokens = result.output_tokens if result else None,
+        cohere_total_tokens  = result.total_tokens if result else None,
     )
 
 
@@ -113,16 +136,20 @@ def get_student(
     user_id:       int,
     course_id:     int  = Query(...),
     force_refresh: bool = Query(False),
+    summary_type:  str  = Query("detailed"),
+    llm_provider:  str  = Query("cohere"),
     db:            Session = Depends(get_db),
     current_user:  User    = Depends(get_current_user),
 ):
     if not force_refresh:
         cached = crud.get_student(db, owner_id=current_user.id, course_id=course_id, user_id=user_id)
-        if not cached:
-            raise HTTPException(404, f"No cached record for user {user_id} in course {course_id}.")
+        has_cached_type = cached and ((summary_type == "detailed" and cached.summary) or (summary_type == "concise" and cached.concise_summary))
+        if not has_cached_type:
+            raise HTTPException(404, f"No cached {summary_type} record for user {user_id} in course {course_id}. Force refresh required to backfill summaries.")
         return StudentSummaryResponse(
             user_id=user_id, student_name=cached.student_name,
             sis_user_id=cached.sis_user_id, summary=cached.summary,
+            concise_summary=cached.concise_summary,
             summary_generated_at=cached.summary_generated_at,
             canvas_refreshed_at=cached.canvas_refreshed_at, source="cache",
         )
@@ -150,17 +177,31 @@ def get_student(
     cached   = crud.get_student(db, owner_id=current_user.id, course_id=course_id, user_id=user_id)
 
     if cached and cached.canvas_data_hash == new_hash:
-        crud.patch_student(db, current_user.id, course_id, user_id,
-                           StudentCacheUpdate(canvas_data=canvas_data))
-        return StudentSummaryResponse(
-            user_id=user_id, student_name=cached.student_name,
-            sis_user_id=cached.sis_user_id, summary=cached.summary,
-            summary_generated_at=cached.summary_generated_at,
-            canvas_refreshed_at=datetime.now(timezone.utc), source="cache",
-        )
+        has_summary = (summary_type == "detailed" and cached.summary) or (summary_type == "concise" and cached.concise_summary)
+        if has_summary:
+            crud.patch_student(db, current_user.id, course_id, user_id,
+                               StudentCacheUpdate(canvas_data=canvas_data))
+            return StudentSummaryResponse(
+                user_id=user_id, student_name=cached.student_name,
+                sis_user_id=cached.sis_user_id, summary=cached.summary,
+                concise_summary=cached.concise_summary,
+                summary_generated_at=cached.summary_generated_at,
+                canvas_refreshed_at=datetime.now(timezone.utc), source="cache",
+            )
 
-    prompt  = cohere_svc.build_prompt(cached.student_name if cached else f"User {user_id}", course_id, canvas_data)
-    result = cohere_svc.generate_summary(prompt)
+    detailed_text = cached.summary if cached else None
+    concise_text = cached.concise_summary if cached else None
+    result = None
+    
+    if summary_type == "detailed":
+        prompt  = llm_svc.build_prompt(cached.student_name if cached else f"User {user_id}", course_id, canvas_data)
+        result = llm_svc.generate_summary(prompt, provider=llm_provider)
+        detailed_text = result.text
+    elif summary_type == "concise":
+        sw_prompt = llm_svc.build_smartwatch_prompt(cached.student_name if cached else f"User {user_id}", course_id, canvas_data)
+        result = llm_svc.generate_summary(sw_prompt, provider=llm_provider)
+        concise_text = result.text
+        
     now     = datetime.now(timezone.utc)
 
     crud.upsert_student(db, owner_id=current_user.id, user_id=user_id,
@@ -168,18 +209,19 @@ def get_student(
             course_id=course_id,
             student_name=enrollment.get("user", {}).get("name", f"User {user_id}"),
             sis_user_id=enrollment.get("sis_user_id"),
-            canvas_data=canvas_data, summary=result.text,
+            canvas_data=canvas_data, summary=detailed_text, concise_summary=concise_text,
         ))
 
     return StudentSummaryResponse(
         user_id=user_id,
         student_name=enrollment.get("user", {}).get("name", f"User {user_id}"),
         sis_user_id=enrollment.get("sis_user_id"),
-        summary=result.text, summary_generated_at=now, canvas_refreshed_at=now,
+        summary=detailed_text, concise_summary=concise_text, 
+        summary_generated_at=now, canvas_refreshed_at=now,
         source="refreshed" if cached else "generated",
-        cohere_input_tokens  = result.input_tokens,
-        cohere_output_tokens = result.output_tokens,
-        cohere_total_tokens  = result.total_tokens,
+        cohere_input_tokens  = result.input_tokens if result else None,
+        cohere_output_tokens = result.output_tokens if result else None,
+        cohere_total_tokens  = result.total_tokens if result else None,
     )
 
 
@@ -220,3 +262,79 @@ def delete_cache(
     if not deleted:
         raise HTTPException(404, f"No record for user {user_id} in course {course_id}.")
     return DeleteResponse(deleted=True)
+
+
+from pydantic import BaseModel
+class QuestionResponse(BaseModel):
+    question: str
+    cohere_total_tokens: int
+
+@router.post("/{user_id}/generate-question", response_model=QuestionResponse)
+def generate_question(
+    user_id: int,
+    course_id: int = Query(...),
+    llm_provider: str = Query("cohere"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.models.document import Document, DocumentStatus
+    from sqlalchemy import select
+    
+    cached = crud.get_student(db, owner_id=current_user.id, course_id=course_id, user_id=user_id)
+    if not cached or not cached.summary:
+        raise HTTPException(404, "Student summary not found. Please refresh student data first.")
+        
+    stmt = select(Document).where(
+        Document.owner_id == current_user.id,
+        Document.status.in_([DocumentStatus.TAUGHT, DocumentStatus.CURRENTLY_TEACHING])
+    )
+    docs = db.scalars(stmt).all()
+    if not docs:
+        raise HTTPException(404, "No documents marked as 'taught' or 'currently teaching'.")
+        
+    doc_texts = [d.topic_summary for d in docs]
+    
+    prompt = llm_svc.build_question_prompt(cached.student_name, cached.summary, doc_texts)
+    result = llm_svc.generate_summary(prompt, temperature=0.9, provider=llm_provider)
+    
+    import json
+    raw_text = result.text.strip()
+    if raw_text.startswith("```json"):
+        raw_text = raw_text[7:]
+    elif raw_text.startswith("```"):
+        raw_text = raw_text[3:]
+    if raw_text.endswith("```"):
+        raw_text = raw_text[:-3]
+        
+    try:
+        data = json.loads(raw_text.strip())
+        final_question = data.get("question", raw_text)
+    except Exception:
+        final_question = raw_text
+    
+    return QuestionResponse(question=final_question, cohere_total_tokens=result.total_tokens)
+
+from app.schemas.metrics import RelevanceScoreRequest, RelevanceScoreResponse
+from app.services.metrics import calculate_relevance_scores
+
+@router.post("/{user_id}/question-metrics", response_model=RelevanceScoreResponse)
+def get_question_metrics(
+    user_id: int,
+    body: RelevanceScoreRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.models.document import Document, DocumentStatus
+    from sqlalchemy import select
+    
+    stmt = select(Document).where(
+        Document.owner_id == current_user.id,
+        Document.status.in_([DocumentStatus.TAUGHT, DocumentStatus.CURRENTLY_TEACHING])
+    )
+    docs = db.scalars(stmt).all()
+    if not docs:
+        return RelevanceScoreResponse(relevance_scores=[])
+        
+    # The metrics service expects an object with id, filename, and topic_summary
+    results = calculate_relevance_scores(body.question, docs)
+    return RelevanceScoreResponse(relevance_scores=results)

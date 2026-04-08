@@ -1,4 +1,5 @@
-import { Activity, BookOpen, Users, Search, Plus, Edit3, Trash2, Database } from "lucide-react";
+import { Activity, BookOpen, Users, Search, Plus, Edit3, Trash2, Database, FileText } from "lucide-react";
+
 
 const NAV = [
   { id: "health",   icon: Activity, label: "Health Check",    group: "Server" },
@@ -9,6 +10,7 @@ const NAV = [
   { id: "create",   icon: Plus,     label: "Create / Upsert", group: "Cache"  },
   { id: "patch",    icon: Edit3,    label: "Patch Record",    group: "Cache"  },
   { id: "delete",   icon: Trash2,   label: "Delete Record",   group: "Cache"  },
+  { id: "documents",icon: FileText, label: "Documents",     group: "Content" },
 ];
 
 const GROUPS = [...new Set(NAV.map((n) => n.group))];

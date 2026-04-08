@@ -106,9 +106,9 @@ export const api = {
   health:       ()                       => http.get("/health"),
   listStudents: (courseId, skip = 0, limit = 100) =>
     http.get("/students/list", { params: { course_id: courseId, skip, limit } }),
-  getSummary:   (name, courseId)         => http.get("/students/summary", { params: { name, course_id: courseId } }),
-  getStudent:   (userId, courseId, force = false) =>
-    http.get(`/students/${userId}`, { params: { course_id: courseId, force_refresh: force } }),
+  getSummary:   (name, courseId, type = "detailed", force = false, provider = "cohere") => http.get("/students/summary", { params: { name, course_id: courseId, summary_type: type, force_refresh: force, llm_provider: provider } }),
+  getStudent:   (userId, courseId, force = false, type = "detailed", provider = "cohere") =>
+    http.get(`/students/${userId}`, { params: { course_id: courseId, force_refresh: force, summary_type: type, llm_provider: provider } }),
   createCache:  (userId, body)           => http.post(`/students/${userId}/cache`, body),
   patchCache:   (userId, courseId, body) => http.patch(`/students/${userId}/cache`, body, { params: { course_id: courseId } }),
   deleteCache:  (userId, courseId)       => http.delete(`/students/${userId}/cache`, { params: { course_id: courseId } }),
@@ -121,4 +121,14 @@ export const api = {
                                               }).then((r) => r.json()).catch((err) => console.error("Stop failed:", err)),
   bulkPopulate: (courseId, onProgress, onDone, onError) => _streamSSE(`${BASE}/students/bulk-populate/${courseId}`, onProgress, onDone, onError),
   bulkPopulateBatched: (courseId, onProgress, onDone, onError) => _streamSSE(`${BASE}/students/bulk-populate-batched/${courseId}`, onProgress, onDone, onError),
+
+  // Documents
+  uploadDocument: (formData) => http.post("/documents/", formData, { headers: { "Content-Type": "multipart/form-data" } }),
+  listDocuments:  (skip = 0, limit = 100) => http.get("/documents/", { params: { skip, limit } }),
+  updateDocument: (docId, body) => http.patch(`/documents/${docId}`, body),
+  deleteDocument: (docId) => http.delete(`/documents/${docId}`),
+
+  // Generate Question
+  generateQuestion: (userId, courseId, provider = "cohere") => http.post(`/students/${userId}/generate-question`, null, { params: { course_id: courseId, llm_provider: provider } }),
+  getQuestionMetrics: (userId, courseId, question) => http.post(`/students/${userId}/question-metrics`, { course_id: courseId, question }),
 };

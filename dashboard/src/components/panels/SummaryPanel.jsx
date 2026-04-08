@@ -18,18 +18,51 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
   const [name, setName]     = useState(studentName || "");
   const [cid, setCid]       = useState(courseId || "");
   const [uid, setUid]       = useState(userId || "");
+  const [qStatus, setQStatus] = useState("idle");
+  const [qResult, setQResult] = useState(null);
+  const [metricsStatus, setMetricsStatus] = useState("idle");
+  const [metrics, setMetrics] = useState(null);
+  const [viewType, setViewType] = useState("detailed");
+  const [llmProvider, setLlmProvider] = useState("cohere");
 
-  const run = async () => {
+  const generateQuestion = async () => {
+    if (!result?.data?.user_id || !cid) return;
+    setQStatus("loading");
+    setQResult(null);
+    setMetricsStatus("idle");
+    setMetrics(null);
+    try {
+      const res = await api.generateQuestion(result.data.user_id, cid, llmProvider);
+      setQResult(res.data.question);
+      setQStatus("success");
+      
+      setMetricsStatus("loading");
+      api.getQuestionMetrics(result.data.user_id, cid, res.data.question)
+        .then(mRes => {
+          setMetrics(mRes.data.relevance_scores);
+          setMetricsStatus("success");
+        })
+        .catch(err => {
+          console.error("Metrics calc error:", err);
+          setMetricsStatus("error");
+        });
+    } catch (e) {
+      setQStatus("error");
+      setQResult(e.response?.data?.detail || "Failed to generate question.");
+    }
+  };
+
+  const run = async (type = viewType) => {
     setStatus("loading"); setResult(null);
     try {
       let res;
-      if (mode === "summary") {
-        res = await api.getSummary(name, cid);
-        setResult({ status: res.status, data: res.data, durationMs: res.durationMs, method: "GET", url: `/students/summary?name=${name}&course_id=${cid}` });
-      } else {
+      if (mode === "summary" || mode === "forceRefresh") {
         const force = mode === "forceRefresh";
-        res = await api.getStudent(uid, cid, force);
-        setResult({ status: res.status, data: res.data, durationMs: res.durationMs, method: "GET", url: `/students/${uid}?course_id=${cid}${force ? "&force_refresh=true" : ""}` });
+        res = await api.getSummary(name, cid, type, force, llmProvider);
+        setResult({ status: res.status, data: res.data, durationMs: res.durationMs, method: "GET", url: `/students/summary?name=${name}&course_id=${cid}&type=${type}&force_refresh=${force}&llm_provider=${llmProvider}` });
+      } else {
+        res = await api.getStudent(uid, cid, false, type, llmProvider);
+        setResult({ status: res.status, data: res.data, durationMs: res.durationMs, method: "GET", url: `/students/${uid}?course_id=${cid}&type=${type}&llm_provider=${llmProvider}` });
       }
       setStatus("success");
     } catch (e) {
@@ -92,8 +125,19 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
       </div>
 
       {/* Inputs */}
-      <div className="flex flex-wrap gap-3 mb-6">
-        {mode === "summary" ? (
+      <div className="flex flex-wrap gap-3 mb-6 items-center">
+        {mode === "byId" ? (
+          <>
+            <input value={uid} onChange={(e) => setUid(e.target.value)}
+              placeholder="User ID"
+              className="px-4 py-2.5 rounded-lg text-sm font-mono flex-1"
+              style={{ ...inputStyle, minWidth: "160px" }} />
+            <input value={cid} onChange={(e) => setCid(e.target.value)}
+              placeholder="Course ID"
+              className="px-4 py-2.5 rounded-lg text-sm font-mono"
+              style={{ ...inputStyle, width: "140px" }} />
+          </>
+        ) : (
           <>
             <input value={name} onChange={(e) => setName(e.target.value)}
               placeholder="Student name"
@@ -104,26 +148,45 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
               className="px-4 py-2.5 rounded-lg text-sm font-mono"
               style={{ ...inputStyle, width: "140px" }} />
           </>
-        ) : (
-          <>
-            <input value={uid} onChange={(e) => setUid(e.target.value)}
-              placeholder="User ID"
-              className="px-4 py-2.5 rounded-lg text-sm font-mono"
-              style={{ ...inputStyle, width: "140px" }} />
-            <input value={cid} onChange={(e) => setCid(e.target.value)}
-              placeholder="Course ID"
-              className="px-4 py-2.5 rounded-lg text-sm font-mono"
-              style={{ ...inputStyle, width: "140px" }} />
-          </>
         )}
-        <button
-          onClick={run}
-          disabled={status === "loading" || (mode === "summary" ? !name || !cid : !uid || !cid)}
-          className="px-5 py-2.5 rounded-lg text-white text-sm font-medium"
-          style={{ background: "#4f6ef7", opacity: status === "loading" ? 0.5 : 1 }}
-        >
-          Send Request
-        </button>
+        <div className="flex flex-row gap-3 whitespace-nowrap items-center">
+          <select
+            value={llmProvider}
+            onChange={(e) => setLlmProvider(e.target.value)}
+            className="px-3 py-2.5 rounded-lg text-sm font-medium transition cursor-pointer"
+            style={{ ...inputStyle, minWidth: "160px" }}
+          >
+            <option value="cohere">Cohere &middot; Command R+</option>
+            <option value="azure">Azure &middot; GPT-4o Mini</option>
+            <option value="gemini">Google &middot; Gemini 1.5</option>
+          </select>
+          <button
+            onClick={() => { setViewType("detailed"); run("detailed"); }}
+            disabled={status === "loading" || (mode === "byId" ? !uid || !cid : !name || !cid)}
+            className="px-5 py-2.5 rounded-lg text-sm font-medium transition"
+            style={{ 
+              background: "rgba(249, 115, 22, 0.15)", 
+              color: "#f97316", 
+              border: "1px solid rgba(249, 115, 22, 0.4)",
+              opacity: status === "loading" ? 0.5 : 1 
+            }}
+          >
+            Full Summary
+          </button>
+          <button
+            onClick={() => { setViewType("concise"); run("concise"); }}
+            disabled={status === "loading" || (mode === "byId" ? !uid || !cid : !name || !cid)}
+            className="px-5 py-2.5 rounded-lg text-sm font-medium transition"
+            style={{ 
+              background: "rgba(16, 185, 129, 0.15)", 
+              color: "#10b981", 
+              border: "1px solid rgba(16, 185, 129, 0.4)",
+              opacity: status === "loading" ? 0.5 : 1 
+            }}
+          >
+            Concise Summary
+          </button>
+        </div>
         {status === "loading" && <LoadingSpinner label={mode === "summary" ? "Fetching from Canvas…" : "Loading…"} />}
       </div>
 
@@ -139,17 +202,89 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
       )}
 
       {/* Summary text preview */}
-      {result?.data?.summary && (
+      {(viewType === "detailed" ? result?.data?.summary : result?.data?.concise_summary) && (
         <div
           className="mb-4 p-4 rounded-xl"
           style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}
         >
           <p className="text-xs uppercase tracking-wider mb-2" style={{ color: "rgba(255,255,255,0.28)" }}>
-            Summary Preview
+            {viewType === "detailed" ? "Detailed Summary Preview" : "Concise Smartwatch Summary"}
           </p>
           <pre className="text-xs font-mono whitespace-pre-wrap leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }}>
-            {result.data.summary}
+            {viewType === "detailed" ? result.data.summary : result.data.concise_summary}
           </pre>
+        </div>
+      )}
+
+      {/* Suggested Question Generator */}
+      {result?.data?.summary && (
+        <div
+          className="mb-4 p-4 rounded-xl"
+          style={{ background: "rgba(79, 110, 247, 0.05)", border: "1px solid rgba(79, 110, 247, 0.2)" }}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs uppercase tracking-wider font-semibold" style={{ color: "#7b96f9" }}>
+              Suggested Question
+            </p>
+            <button
+              onClick={generateQuestion}
+              disabled={qStatus === "loading"}
+              className="px-3 py-1.5 rounded text-xs font-medium transition-colors"
+              style={{
+                background: "#4f6ef7",
+                color: "#fff",
+                opacity: qStatus === "loading" ? 0.6 : 1
+              }}
+            >
+              {qStatus === "loading" ? "Generating..." : "Generate Question"}
+            </button>
+          </div>
+          
+          {qResult && qStatus === "success" && (
+            <div className="mt-4 p-3 rounded" style={{ background: "rgba(0,0,0,0.2)" }}>
+              <p className="text-sm leading-relaxed text-gray-200 whitespace-pre-wrap">{qResult}</p>
+              
+              {metricsStatus !== "idle" && (
+                <div className="mt-5 pt-4 border-t border-gray-700/50">
+                  <p className="text-xs font-semibold mb-3 text-gray-400 uppercase tracking-widest">Document Relevance</p>
+                  
+                  {metricsStatus === "loading" && (
+                    <div className="flex items-center gap-2 mb-2">
+                       <LoadingSpinner label="Calculating relevance via local embeddings..." />
+                    </div>
+                  )}
+                  {metricsStatus === "error" && <p className="text-xs text-red-400">Failed to calculate relevance scores.</p>}
+                  
+                  {metricsStatus === "success" && metrics && metrics.length === 0 && (
+                    <p className="text-xs text-gray-500">No documents found to calculate relevance.</p>
+                  )}
+                  {metricsStatus === "success" && metrics && metrics.length > 0 && (
+                    <div className="flex flex-col gap-3">
+                      {metrics.map(m => (
+                        <div key={m.document_id} className="text-xs text-gray-300">
+                          <div className="flex justify-between mb-1">
+                            <span className="truncate max-w-[80%] font-medium">{m.filename}</span>
+                            <span className="text-gray-400 font-mono">{(m.score * 100).toFixed(1)}%</span>
+                          </div>
+                          <div className="h-1.5 w-full bg-gray-800 rounded overflow-hidden">
+                            <div 
+                              className="h-full bg-blue-500 rounded transition-all duration-1000 ease-out" 
+                              style={{ width: `${Math.max(1, m.score * 100)}%`, background: `hsl(${m.score * 120}, 80%, 60%)` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {qStatus === "error" && (
+            <div className="mt-4 p-3 rounded bg-red-900/30 border border-red-500/50 text-red-300 text-sm">
+              {qResult}
+            </div>
+          )}
         </div>
       )}
 

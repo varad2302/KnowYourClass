@@ -20,7 +20,7 @@ def _require_canvas(user: User) -> tuple[str, str]:
 
 @router.get("/courses")
 async def get_courses(
-    current_user: User = Depends(get_current_user),   # ← now auth-gated
+    current_user: User = Depends(get_current_user),   
 ):
     """Proxy: fetch teacher/TA courses from the current user's Canvas institution."""
     canvas_base_url, canvas_access_token = _require_canvas(current_user)

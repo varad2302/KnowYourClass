@@ -111,10 +111,11 @@ def build_question_prompt(student_name: str, summary: str, document_texts: list[
 You need to generate a tailored, standalone question to ask {student_name} verbally in class to test their understanding of the material.
 
 RULES:
-1. Prioritize Weaknesses: Review the student's performance in assignments/exams. You MUST generate a question related to a topic where the student struggled, mapping their weakness to the relevant Document from the CLASS TOPICS.
+1. Prioritize Weaknesses: Review the student's performance in assignments/exams. You MUST generate an EXTREMELY DIFFICULT, CONVOLUTED and HIGHLY TECHNICAL question related to a topic where the student struggled, mapping their weakness to the relevant Document from the CLASS TOPICS.
 2. If the student is doing well across all assignments, challenge them with a more advanced question from the material.
 3. The answer must be derivable from the provided CLASS TOPICS.
-4. DO NOT join two or more questions using 'and' or 'or' to pass it off as a single question.
+4. The question should be verbally answerable (no code or derivations).
+5. DO NOT generate compound questions or chained tasks and pass it off as a single question.
 
 You MUST respond in raw JSON format. Your JSON must contain exactly three keys: "identified_weakness", "target_document", and "question".
 Example JSON format:

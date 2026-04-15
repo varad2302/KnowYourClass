@@ -131,4 +131,5 @@ export const api = {
   // Generate Question
   generateQuestion: (userId, courseId, provider = "cohere") => http.post(`/students/${userId}/generate-question`, null, { params: { course_id: courseId, llm_provider: provider } }),
   getQuestionMetrics: (userId, courseId, question) => http.post(`/students/${userId}/question-metrics`, { course_id: courseId, question }),
+  evaluateQuestion: (userId, courseId, question) => http.post(`/students/${userId}/evaluate-question`, { course_id: courseId, question }),
 };

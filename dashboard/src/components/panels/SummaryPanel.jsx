@@ -6,24 +6,26 @@ import LoadingSpinner from "../shared/LoadingSpinner";
 import { Search, Database, RefreshCw } from "lucide-react";
 
 const TABS = [
-  { id: "summary",      icon: Search,    label: "By Name (Live)"  },
-  { id: "byId",         icon: Database,  label: "By ID (Cache)"   },
-  { id: "forceRefresh", icon: RefreshCw, label: "Force Refresh"   },
+  { id: "summary", icon: Search, label: "By Name (Live)" },
+  { id: "byId", icon: Database, label: "By ID (Cache)" },
+  { id: "forceRefresh", icon: RefreshCw, label: "Force Refresh" },
 ];
 
 export default function SummaryPanel({ courseId, studentName, userId }) {
-  const [mode, setMode]     = useState("summary");
+  const [mode, setMode] = useState("summary");
   const [status, setStatus] = useState("idle");
   const [result, setResult] = useState(null);
-  const [name, setName]     = useState(studentName || "");
-  const [cid, setCid]       = useState(courseId || "");
-  const [uid, setUid]       = useState(userId || "");
+  const [name, setName] = useState(studentName || "");
+  const [cid, setCid] = useState(courseId || "");
+  const [uid, setUid] = useState(userId || "");
   const [qStatus, setQStatus] = useState("idle");
   const [qResult, setQResult] = useState(null);
   const [metricsStatus, setMetricsStatus] = useState("idle");
   const [metrics, setMetrics] = useState(null);
   const [viewType, setViewType] = useState("detailed");
   const [llmProvider, setLlmProvider] = useState("cohere");
+  const [evalStatus, setEvalStatus] = useState("idle");
+  const [evalDifficulty, setEvalDifficulty] = useState(null);
 
   const generateQuestion = async () => {
     if (!result?.data?.user_id || !cid) return;
@@ -31,11 +33,13 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
     setQResult(null);
     setMetricsStatus("idle");
     setMetrics(null);
+    setEvalStatus("idle");
+    setEvalDifficulty(null);
     try {
       const res = await api.generateQuestion(result.data.user_id, cid, llmProvider);
       setQResult(res.data.question);
       setQStatus("success");
-      
+
       setMetricsStatus("loading");
       api.getQuestionMetrics(result.data.user_id, cid, res.data.question)
         .then(mRes => {
@@ -49,6 +53,20 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
     } catch (e) {
       setQStatus("error");
       setQResult(e.response?.data?.detail || "Failed to generate question.");
+    }
+  };
+
+  const evaluateGeneratedQuestion = async () => {
+    if (!result?.data?.user_id || !cid || !qResult) return;
+    setEvalStatus("loading");
+    setEvalDifficulty(null);
+    try {
+      const res = await api.evaluateQuestion(result.data.user_id, cid, qResult);
+      setEvalDifficulty(res.data.difficulty);
+      setEvalStatus("success");
+    } catch (e) {
+      setEvalStatus("error");
+      console.error("Evaluation error:", e);
     }
   };
 
@@ -79,13 +97,13 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
   };
 
   const sourceColors = {
-    cache:     { bg: "rgba(16,185,129,0.1)",  color: "#34d399", border: "rgba(16,185,129,0.25)" },
-    refreshed: { bg: "rgba(251,191,36,0.1)",  color: "#fbbf24", border: "rgba(251,191,36,0.25)" },
-    live:      { bg: "rgba(167,139,250,0.1)", color: "#c084fc", border: "rgba(167,139,250,0.25)" },
+    cache: { bg: "rgba(16,185,129,0.1)", color: "#34d399", border: "rgba(16,185,129,0.25)" },
+    refreshed: { bg: "rgba(251,191,36,0.1)", color: "#fbbf24", border: "rgba(251,191,36,0.25)" },
+    live: { bg: "rgba(167,139,250,0.1)", color: "#c084fc", border: "rgba(167,139,250,0.25)" },
   };
 
   const src = result?.data?.source;
-  const sc  = src ? (sourceColors[src] || sourceColors.live) : null;
+  const sc = src ? (sourceColors[src] || sourceColors.live) : null;
 
   return (
     <div className="p-8" style={{ maxWidth: "640px" }}>
@@ -112,9 +130,9 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
               className="flex items-center gap-2 px-4 py-2 rounded-md text-sm transition-all"
               style={{
                 background: isActive ? "#4f6ef7" : "transparent",
-                color:      isActive ? "#fff" : "rgba(255,255,255,0.42)",
+                color: isActive ? "#fff" : "rgba(255,255,255,0.42)",
                 fontWeight: isActive ? "500" : "400",
-                boxShadow:  isActive ? "0 4px 14px rgba(79,110,247,0.25)" : "none",
+                boxShadow: isActive ? "0 4px 14px rgba(79,110,247,0.25)" : "none",
               }}
             >
               <Icon size={13} />
@@ -157,18 +175,18 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
             style={{ ...inputStyle, minWidth: "160px" }}
           >
             <option value="cohere">Cohere &middot; Command R+</option>
-            <option value="azure">Azure &middot; GPT-4o Mini</option>
+            <option value="azure">Azure &middot; GPT-4o</option>
             <option value="gemini">Google &middot; Gemini 1.5</option>
           </select>
           <button
             onClick={() => { setViewType("detailed"); run("detailed"); }}
             disabled={status === "loading" || (mode === "byId" ? !uid || !cid : !name || !cid)}
             className="px-5 py-2.5 rounded-lg text-sm font-medium transition"
-            style={{ 
-              background: "rgba(249, 115, 22, 0.15)", 
-              color: "#f97316", 
+            style={{
+              background: "rgba(249, 115, 22, 0.15)",
+              color: "#f97316",
               border: "1px solid rgba(249, 115, 22, 0.4)",
-              opacity: status === "loading" ? 0.5 : 1 
+              opacity: status === "loading" ? 0.5 : 1
             }}
           >
             Full Summary
@@ -177,11 +195,11 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
             onClick={() => { setViewType("concise"); run("concise"); }}
             disabled={status === "loading" || (mode === "byId" ? !uid || !cid : !name || !cid)}
             className="px-5 py-2.5 rounded-lg text-sm font-medium transition"
-            style={{ 
-              background: "rgba(16, 185, 129, 0.15)", 
-              color: "#10b981", 
+            style={{
+              background: "rgba(16, 185, 129, 0.15)",
+              color: "#10b981",
               border: "1px solid rgba(16, 185, 129, 0.4)",
-              opacity: status === "loading" ? 0.5 : 1 
+              opacity: status === "loading" ? 0.5 : 1
             }}
           >
             Concise Summary
@@ -239,22 +257,56 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
               {qStatus === "loading" ? "Generating..." : "Generate Question"}
             </button>
           </div>
-          
+
           {qResult && qStatus === "success" && (
             <div className="mt-4 p-3 rounded" style={{ background: "rgba(0,0,0,0.2)" }}>
-              <p className="text-sm leading-relaxed text-gray-200 whitespace-pre-wrap">{qResult}</p>
-              
+              <div className="flex items-start justify-between gap-4 mb-2">
+                <p className="text-sm leading-relaxed text-gray-200 whitespace-pre-wrap flex-1">{qResult}</p>
+                <div className="flex flex-col items-end gap-2 shrink-0">
+                  {!evalDifficulty ? (
+                    <button
+                      onClick={evaluateGeneratedQuestion}
+                      disabled={evalStatus === "loading"}
+                      className="px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap"
+                      style={{
+                        background: "rgba(16, 185, 129, 0.2)",
+                        color: "#34d399",
+                        border: "1px solid rgba(16, 185, 129, 0.4)",
+                        opacity: evalStatus === "loading" ? 0.6 : 1
+                      }}
+                    >
+                      {evalStatus === "loading" ? "Evaluating..." : "Evaluate"}
+                    </button>
+                  ) : (
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="text-[10px] uppercase tracking-widest text-gray-500 font-semibold">Difficulty</span>
+                      <span
+                        className="px-3 py-1 text-xs font-bold rounded border"
+                        style={{
+                          background: evalDifficulty === "Easy" ? "rgba(16, 185, 129, 0.15)" : evalDifficulty === "Medium" ? "rgba(245, 158, 11, 0.15)" : "rgba(239, 68, 68, 0.15)",
+                          color: evalDifficulty === "Easy" ? "#34d399" : evalDifficulty === "Medium" ? "#fbbf24" : "#f87171",
+                          borderColor: evalDifficulty === "Easy" ? "rgba(16, 185, 129, 0.4)" : evalDifficulty === "Medium" ? "rgba(245, 158, 11, 0.4)" : "rgba(239, 68, 68, 0.4)"
+                        }}
+                      >
+                        {evalDifficulty}
+                      </span>
+                    </div>
+                  )}
+                  {evalStatus === "error" && <span className="text-[10px] text-red-500">Eval failed</span>}
+                </div>
+              </div>
+
               {metricsStatus !== "idle" && (
                 <div className="mt-5 pt-4 border-t border-gray-700/50">
                   <p className="text-xs font-semibold mb-3 text-gray-400 uppercase tracking-widest">Document Relevance</p>
-                  
+
                   {metricsStatus === "loading" && (
                     <div className="flex items-center gap-2 mb-2">
-                       <LoadingSpinner label="Calculating relevance via local embeddings..." />
+                      <LoadingSpinner label="Calculating relevance via local embeddings..." />
                     </div>
                   )}
                   {metricsStatus === "error" && <p className="text-xs text-red-400">Failed to calculate relevance scores.</p>}
-                  
+
                   {metricsStatus === "success" && metrics && metrics.length === 0 && (
                     <p className="text-xs text-gray-500">No documents found to calculate relevance.</p>
                   )}
@@ -267,8 +319,8 @@ export default function SummaryPanel({ courseId, studentName, userId }) {
                             <span className="text-gray-400 font-mono">{(m.score * 100).toFixed(1)}%</span>
                           </div>
                           <div className="h-1.5 w-full bg-gray-800 rounded overflow-hidden">
-                            <div 
-                              className="h-full bg-blue-500 rounded transition-all duration-1000 ease-out" 
+                            <div
+                              className="h-full bg-blue-500 rounded transition-all duration-1000 ease-out"
                               style={{ width: `${Math.max(1, m.score * 100)}%`, background: `hsl(${m.score * 120}, 80%, 60%)` }}
                             />
                           </div>

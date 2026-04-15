@@ -314,8 +314,8 @@ def generate_question(
     
     return QuestionResponse(question=final_question, cohere_total_tokens=result.total_tokens)
 
-from app.schemas.metrics import RelevanceScoreRequest, RelevanceScoreResponse
-from app.services.metrics import calculate_relevance_scores
+from app.schemas.eval import RelevanceScoreRequest, RelevanceScoreResponse, EvaluateRequest, EvaluateResponse
+from app.services.eval import calculate_relevance_scores, evaluate_difficulty
 
 @router.post("/{user_id}/question-metrics", response_model=RelevanceScoreResponse)
 def get_question_metrics(
@@ -338,3 +338,28 @@ def get_question_metrics(
     # The metrics service expects an object with id, filename, and topic_summary
     results = calculate_relevance_scores(body.question, docs)
     return RelevanceScoreResponse(relevance_scores=results)
+
+@router.post("/{user_id}/evaluate-question", response_model=EvaluateResponse)
+def evaluate_question(
+    user_id: int,
+    body: EvaluateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.models.document import Document, DocumentStatus
+    from sqlalchemy import select
+    
+    stmt = select(Document).where(
+        Document.owner_id == current_user.id,
+        Document.status.in_([DocumentStatus.TAUGHT, DocumentStatus.CURRENTLY_TEACHING])
+    )
+    docs = db.scalars(stmt).all()
+    if not docs:
+        # Default fallback if no docs are available for context
+        difficulty = evaluate_difficulty(body.question, [])
+        return EvaluateResponse(difficulty=difficulty)
+        
+    doc_texts = [d.topic_summary for d in docs if d.topic_summary is not None]
+    difficulty = evaluate_difficulty(body.question, doc_texts)
+    
+    return EvaluateResponse(difficulty=difficulty)

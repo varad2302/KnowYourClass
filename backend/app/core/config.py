@@ -18,14 +18,14 @@ class Settings(BaseSettings):
 
     # Cohere API
     cohere_api_key: str = ""
-    cohere_model: str = "command-r-plus-08-2024"
+    cohere_model: str = ""
 
     # Azure OpenAI API
 
-    azure_openai_api_key: str = "G4eUqfI2RIyBgHiqP6F9uq6WTRXAs8lp93v62f36WPfdn2x23Il4JQQJ99CDACHYHv6XJ3w3AAAAACOGGhCG"
-    azure_openai_endpoint: str = "https://vsk51-mnxk0zrf-eastus2.cognitiveservices.azure.com/openai/deployments/gpt-4o/chat/completions?api-version=2025-01-01-preview"
-    azure_openai_api_version: str = "2025-01-01-preview"
-    azure_openai_deployment_name: str = "gpt-4o"
+    azure_openai_api_key: str = ""
+    azure_openai_endpoint: str = ""
+    azure_openai_api_version: str = ""
+    azure_openai_deployment_name: str = ""
 
     # Gemini API
     gemini_api_key: str = ""

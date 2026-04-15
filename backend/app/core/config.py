@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     app_name: str = "KnowYourClass API"
     app_version: str = "0.1.0"
 
-    secret_key:                    str = "examplekey"
+    secret_key:                    str = ""
     access_token_expire_minutes:   int = 30
     refresh_token_expire_days:     int = 7
 
